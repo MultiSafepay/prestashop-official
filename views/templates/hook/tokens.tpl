@@ -19,9 +19,18 @@
  *
  *}
 
-<a class="col-lg-4 col-md-6 col-sm-6 col-xs-12" id="multisafepay-tokens-link" href="{$link->getModuleLink('multisafepayofficial', 'tokens')|escape:'html':'UTF-8'}" title="{l s='Saved payment details' mod='multisafepayofficial'}">
-      <span class="link-item">
-          <i class="material-icons">&#xE161;</i>
-          {l s='Saved payment details' mod='multisafepayofficial'}
-      </span>
-</a>
+{if $multisafepayHummingbird}
+    {$tokensUrl = $link->getModuleLink('multisafepayofficial', 'tokens')}
+    <a class="account-menu__link multisafepay-tokens-link{if $urls.current_url === $tokensUrl} account-menu__link--active{/if}"
+       href="{$tokensUrl|escape:'html':'UTF-8'}"{if $urls.current_url === $tokensUrl} aria-current="page"{/if}>
+        <i class="account-menu__icon material-icons" aria-hidden="true">&#xE161;</i>
+        {l s='Saved payment details' mod='multisafepayofficial'}
+    </a>
+{else}
+    <a class="col-lg-4 col-md-6 col-sm-6 col-xs-12" id="multisafepay-tokens-link" href="{$link->getModuleLink('multisafepayofficial', 'tokens')|escape:'html':'UTF-8'}" title="{l s='Saved payment details' mod='multisafepayofficial'}">
+          <span class="link-item">
+              <i class="material-icons">&#xE161;</i>
+              {l s='Saved payment details' mod='multisafepayofficial'}
+          </span>
+    </a>
+{/if}

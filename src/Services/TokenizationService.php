@@ -25,6 +25,7 @@ namespace MultiSafepay\PrestaShop\Services;
 use MultisafepayOfficial;
 use MultiSafepay\Api\Tokens\Token;
 use MultiSafepay\Exception\ApiException;
+use MultiSafepay\Exception\ApiUnavailableException;
 use MultiSafepay\PrestaShop\PaymentOptions\Base\BasePaymentOption;
 use MultiSafepay\PrestaShop\Helper\LoggerHelper;
 use Psr\Http\Client\ClientExceptionInterface;
@@ -83,18 +84,54 @@ class TokenizationService
     }
 
     /**
+     * Keep old details manageable after saving has been disabled. On the
+     * details page the controller has already fetched the customer's list.
+     */
+    public function shouldShowAccountLink(
+        int $customerId,
+        PaymentOptionService $options,
+        ?bool $hasSavedTokens = null
+    ): bool {
+        if ($hasSavedTokens) {
+            return true;
+        }
+
+        foreach ($options->getActivePaymentOptions() as $option) {
+            if ($option->allowTokenization($customerId)) {
+                return true;
+            }
+        }
+
+        if ($hasSavedTokens === false) {
+            return false;
+        }
+
+        try {
+            return !empty($this->getTokensByCustomerId((string)$customerId));
+        } catch (ClientExceptionInterface | ApiUnavailableException $exception) {
+            // An optional account link must not break the rest of the account.
+            return false;
+        }
+    }
+
+    /**
      * @param string $customerId
      *
      * @return Token[]
-     * @throws ClientExceptionInterface
+     * @throws ClientExceptionInterface|ApiUnavailableException
      */
     public function getTokensByCustomerId(string $customerId): array
     {
-        $tokenManager = $this->sdkService->getSdk()->getTokenManager();
+        $sdk = $this->sdkService->getSdk();
+        if ($sdk === null) {
+            throw new ApiUnavailableException('MultiSafepay SDK is unavailable');
+        }
 
         // The API will raise an error if there are no tokens for a customer, therefore we return an empty array
         try {
-            return $tokenManager->getList($customerId);
+            return $sdk->getTokenManager()->getList($customerId);
+        } catch (ApiUnavailableException $exception) {
+            throw $exception;
         } catch (ApiException $apiException) {
             return [];
         }
@@ -104,14 +141,17 @@ class TokenizationService
      * @param string $customerId
      * @param string $tokenId
      * @return bool
-     * @throws ClientExceptionInterface
      */
     public function deleteToken(string $customerId, string $tokenId): bool
     {
-        $tokenManager = $this->sdkService->getSdk()->getTokenManager();
+        $sdk = $this->sdkService->getSdk();
+        if ($sdk === null) {
+            return false;
+        }
+
         try {
-            return $tokenManager->delete($tokenId, $customerId);
-        } catch (ApiException $apiException) {
+            return $sdk->getTokenManager()->delete($tokenId, $customerId);
+        } catch (ApiException | ClientExceptionInterface $apiException) {
             LoggerHelper::logException(
                 'error',
                 $apiException,
@@ -176,7 +216,7 @@ class TokenizationService
     /**
      * @param int $customerId Customer ID from controller context
      * @return array
-     * @throws ClientExceptionInterface
+     * @throws ClientExceptionInterface|ApiUnavailableException
      */
     public function getTokensForCustomerAccount(int $customerId): array
     {
@@ -191,7 +231,7 @@ class TokenizationService
                 'tokenId'           => $token->getToken(),
                 'display'           => $token->getDisplay(),
                 'expiryDate'        => $this->formatExpiryDate($token->getExpiryDate()),
-                'paymentOptionName' => $paymentOption->getName(),
+                'paymentOptionName' => $paymentOption ? $paymentOption->getName() : $token->getGatewayCode(),
             ];
         }
 

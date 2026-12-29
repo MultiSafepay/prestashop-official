@@ -20,6 +20,7 @@
  *
  */
 
+use MultiSafepay\Exception\ApiUnavailableException;
 use MultiSafepay\PrestaShop\Services\TokenizationService;
 use MultiSafepay\PrestaShop\Services\SdkService;
 use Psr\Http\Client\ClientExceptionInterface;
@@ -35,10 +36,10 @@ if (!defined('_PS_VERSION_')) {
  */
 class MultisafepayOfficialTokensModuleFrontController extends ModuleFrontController
 {
+    public $auth = true;
 
     /**
      * @return void
-     * @throws ClientExceptionInterface
      * @throws Exception
      */
     public function postProcess()
@@ -59,7 +60,6 @@ class MultisafepayOfficialTokensModuleFrontController extends ModuleFrontControl
     /**
      * @return string|null
      * @throws PrestaShopException
-     * @throws ClientExceptionInterface
      * @throws Exception
      */
     public function initContent(): ?string
@@ -68,9 +68,16 @@ class MultisafepayOfficialTokensModuleFrontController extends ModuleFrontControl
 
         $tokenizationService = new TokenizationService($this->module, new SdkService());
 
+        try {
+            $tokens = $tokenizationService->getTokensForCustomerAccount($this->context->customer->id);
+        } catch (ClientExceptionInterface | ApiUnavailableException $exception) {
+            $tokens = null;
+        }
+
         $this->context->smarty->assign([
             'action' => $this->getCurrentURL(),
-            'tokens' => $tokenizationService->getTokensForCustomerAccount($this->context->customer->id),
+            'tokens' => $tokens,
+            'multisafepayHasSavedTokens' => !empty($tokens),
         ]);
 
         return $this->setTemplate('module:multisafepayofficial/views/templates/front/tokens.tpl');
@@ -94,7 +101,7 @@ class MultisafepayOfficialTokensModuleFrontController extends ModuleFrontControl
         $breadcrumb = parent::getBreadcrumbLinks();
         $breadcrumb['links'][] = $this->addMyAccountToBreadcrumb();
         $breadcrumb['links'][] = [
-            'title' => $this->trans('Saved payment details', [], 'multisafepayofficial'),
+            'title' => $this->module->l('Saved payment details', 'tokens'),
             'url' => $this->context->link->getModuleLink('multisafepayofficial', 'tokens'),
         ];
 
