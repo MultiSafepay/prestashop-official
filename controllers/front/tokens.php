@@ -35,6 +35,7 @@ if (!defined('_PS_VERSION_')) {
  */
 class MultisafepayOfficialTokensModuleFrontController extends ModuleFrontController
 {
+    public $auth = true;
 
     /**
      * @return void
