@@ -25,60 +25,37 @@
     {l s='Saved payment details' mod='multisafepayofficial'}
 {/block}
 
-{block name='notifications'}
-    {if isset($success)}
-        <div class="alert alert-success alert-dismissible" role="alert">
-            <button type="button" class="close" data-dismiss="alert" aria-label="{l s='Close' mod='multisafepayofficial'}"><span aria-hidden="true">&times;</span></button>
-            {$success|escape:'html':'UTF-8'}
-        </div>
-    {/if}
-    {if isset($error)}
-        <div class="alert alert-danger alert-dismissible" role="alert">
-            <button type="button" class="close" data-dismiss="alert" aria-label="{l s='Close' mod='multisafepayofficial'}"><span aria-hidden="true">&times;</span></button>
-            {$error|escape:'html':'UTF-8'}
-        </div>
-    {/if}
-{/block}
-
 {block name='page_content'}
-    {if $tokens|count}
-    <div class="table-responsive">
-        <table class="table table-condensed table-bordered">
-            <thead>
-                <tr>
-                    <th>{l s='Type' mod='multisafepayofficial'}</th>
-                    <th>{l s='Card number' mod='multisafepayofficial'}</th>
-                    <th>{l s='Expiry Date' mod='multisafepayofficial'}</th>
-                    <th>&nbsp;</th>
-                </tr>
-            </thead>
-            <tbody>
-                {foreach from=$tokens item=token}
-                    <form method="POST" action="{$action|escape:'htmlall':'UTF-8'}">
+    {if $tokens === null}
+        <p role="alert">{l s='Saved payment details are temporarily unavailable. Please try again later.' mod='multisafepayofficial'}</p>
+    {elseif $tokens|count}
+        {foreach from=$tokens item=token}
+            <div class="card p-3 mb-3">
+                <div class="row align-items-center">
+                    <dl class="col-sm-4 col-xl-3 mb-xl-0">
+                        <dt>{l s='Type' mod='multisafepayofficial'}</dt>
+                        <dd class="mb-0">{$token.paymentOptionName|escape:'html':'UTF-8'}</dd>
+                    </dl>
+                    <dl class="col-sm-4 col-xl-3 mb-xl-0">
+                        <dt>{l s='Card number' mod='multisafepayofficial'}</dt>
+                        <dd class="mb-0 text-break">{$token.display|escape:'html':'UTF-8'}</dd>
+                    </dl>
+                    <dl class="col-sm-4 col-xl-3 mb-xl-0">
+                        <dt>{l s='Expiry Date' mod='multisafepayofficial'}</dt>
+                        <dd class="mb-0">{$token.expiryDate|escape:'html':'UTF-8'}</dd>
+                    </dl>
+                    <form class="col-xl-3" method="POST" action="{$action|escape:'htmlall':'UTF-8'}">
                         <input type="hidden" name="submitRemoveToken" value="1" />
                         <input type="hidden" name="tokenId" value="{$token.tokenId|escape:'html':'UTF-8'}">
-                        <tr>
-                            <th>
-                                {$token.paymentOptionName|escape:'html':'UTF-8'}
-                            </th>
-                            <td>
-                                {$token.display|escape:'html':'UTF-8'}
-                            </td>
-                            <td>
-                                {$token.expiryDate|escape:'html':'UTF-8'}
-                            </td>
-                            <td style="text-align:center">
-                                <button type="submit" class="btn btn-primary">
-                                    <i class="material-icons">&#xE888;</i> <span class="hidden-sm hidden-xs">{l s='Remove' mod='multisafepayofficial'}</span>
-                                </button>
-                            </td>
-                        </tr>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="material-icons" aria-hidden="true">&#xE888;</i>
+                            {l s='Remove' mod='multisafepayofficial'}
+                        </button>
                     </form>
-                {/foreach}
-            </tbody>
-        </table>
-    </div>
+                </div>
+            </div>
+        {/foreach}
     {else}
-    <p>{l s='You have not saved any payment details yet.' mod='multisafepayofficial'}</p>
+        <p>{l s='You have not saved any payment details yet.' mod='multisafepayofficial'}</p>
     {/if}
 {/block}

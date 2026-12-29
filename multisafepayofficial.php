@@ -45,6 +45,7 @@ use MultiSafepay\PrestaShop\PaymentOptions\Base\BasePaymentOption;
 use MultiSafepay\PrestaShop\Services\PaymentOptionService;
 use MultiSafepay\PrestaShop\Services\RefundService;
 use MultiSafepay\PrestaShop\Services\SdkService;
+use MultiSafepay\PrestaShop\Services\TokenizationService;
 use PrestaShop\PrestaShop\Core\Exception\TypeException;
 use Psr\Http\Client\ClientExceptionInterface;
 
@@ -77,6 +78,9 @@ class MultisafepayOfficial extends PaymentModule
      * @var string
      */
     private $paymentUrlEmailHook = '';
+
+    /** @var bool[] Account navigation can render twice in the same request. */
+    private $showTokensLink = [];
 
     /**
      * Multisafepay plugin constructor.
@@ -895,6 +899,29 @@ class MultisafepayOfficial extends PaymentModule
      */
     public function hookDisplayCustomerAccount(array $params): string
     {
+        $customer = $this->context->customer;
+        if (!$customer || !$customer->isLogged() || !$this->hasSetApiKey()) {
+            return '';
+        }
+
+        $key = $this->context->shop->id . ':' . $customer->id;
+        if (!isset($this->showTokensLink[$key])) {
+            $service = new TokenizationService($this, new SdkService());
+            $this->showTokensLink[$key] = $service->shouldShowAccountLink(
+                (int)$customer->id,
+                new PaymentOptionService($this),
+                $this->context->smarty->getTemplateVars('multisafepayHasSavedTokens')
+            );
+        }
+        if (!$this->showTokensLink[$key]) {
+            return '';
+        }
+
+        $this->smarty->assign(
+            'multisafepayHummingbird',
+            _THEME_NAME_ === 'hummingbird' || (defined('_PARENT_THEME_NAME_') && _PARENT_THEME_NAME_ === 'hummingbird')
+        );
+
         return $this->display(__FILE__, 'tokens.tpl');
     }
 

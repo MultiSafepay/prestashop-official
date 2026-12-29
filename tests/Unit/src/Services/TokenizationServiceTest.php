@@ -24,7 +24,13 @@
 namespace MultiSafepay\Tests\Services;
 
 use Exception;
+use MultiSafepay\Api\TokenManager;
+use MultiSafepay\Api\Tokens\Token;
 use MultiSafepay\Exception\ApiException;
+use MultiSafepay\Exception\ApiUnavailableException;
+use MultiSafepay\PrestaShop\PaymentOptions\Base\BasePaymentOption;
+use MultiSafepay\PrestaShop\Services\PaymentOptionService;
+use MultiSafepay\Sdk;
 use MultiSafepay\PrestaShop\Services\TokenizationService;
 use MultiSafepay\Tests\BaseMultiSafepayTest;
 use MultisafepayOfficial;
@@ -306,5 +312,89 @@ class TokenizationServiceTest extends BaseMultiSafepayTest
 
         self::assertIsArray($result);
         self::assertEmpty($result);
+    }
+
+    public function testActiveSavingMethodSkipsCustomerLookup(): void
+    {
+        $unavailable = $this->createMock(BasePaymentOption::class);
+        $unavailable->expects(self::once())->method('allowTokenization')->with(17)->willReturn(false);
+        $available = $this->createMock(BasePaymentOption::class);
+        $available->expects(self::once())->method('allowTokenization')->with(17)->willReturn(true);
+        $options = $this->createMock(PaymentOptionService::class);
+        $options->method('getActivePaymentOptions')->willReturn([$unavailable, $available]);
+        $this->mockSdkService->expects(self::never())->method('getSdk');
+
+        self::assertTrue($this->tokenizationService->shouldShowAccountLink(17, $options));
+    }
+
+    public function testPriorDetailsStayAccessibleWhenSavingIsDisabled(): void
+    {
+        $option = $this->createMock(BasePaymentOption::class);
+        $option->method('allowTokenization')->willReturn(false);
+        $options = $this->createMock(PaymentOptionService::class);
+        $options->method('getActivePaymentOptions')->willReturn([$option]);
+        $this->accountTokenManager()->expects(self::once())->method('getList')
+            ->with('17')->willReturn([$this->createMock(Token::class)]);
+
+        self::assertTrue($this->tokenizationService->shouldShowAccountLink(17, $options));
+    }
+
+    public function testNoActiveMethodAndNoDetailsHidesLink(): void
+    {
+        $options = $this->createMock(PaymentOptionService::class);
+        $options->method('getActivePaymentOptions')->willReturn([]);
+        $this->accountTokenManager()->expects(self::once())->method('getList')
+            ->with('19')->willThrowException(new ApiException('No tokens found'));
+
+        self::assertFalse($this->tokenizationService->shouldShowAccountLink(19, $options));
+    }
+
+    public function testReuseDetailsPageResultWithoutQueryingAgain(): void
+    {
+        $options = $this->createMock(PaymentOptionService::class);
+        $options->expects(self::once())->method('getActivePaymentOptions')->willReturn([]);
+        $this->mockSdkService->expects(self::never())->method('getSdk');
+
+        self::assertTrue($this->tokenizationService->shouldShowAccountLink(17, $options, true));
+        self::assertFalse($this->tokenizationService->shouldShowAccountLink(17, $options, false));
+    }
+
+    public function testLookupTimeoutDoesNotBreakTheAccount(): void
+    {
+        $options = $this->createMock(PaymentOptionService::class);
+        $options->method('getActivePaymentOptions')->willReturn([]);
+        $timeout = new class extends Exception implements ClientExceptionInterface {
+        };
+        $this->accountTokenManager()->method('getList')->willThrowException($timeout);
+
+        self::assertFalse($this->tokenizationService->shouldShowAccountLink(17, $options));
+    }
+
+    public function testUnavailableGatewayDoesNotMeanAnEmptyList(): void
+    {
+        $this->accountTokenManager()->method('getList')->willThrowException(new ApiUnavailableException());
+        $this->expectException(ApiUnavailableException::class);
+
+        $this->tokenizationService->getTokensForCustomerAccount(17);
+    }
+
+    public function testMissingSdkHidesLinkAndPreventsRemoval(): void
+    {
+        $options = $this->createMock(PaymentOptionService::class);
+        $options->method('getActivePaymentOptions')->willReturn([]);
+        $this->mockSdkService->method('getSdk')->willReturn(null);
+
+        self::assertFalse($this->tokenizationService->shouldShowAccountLink(17, $options));
+        self::assertFalse($this->tokenizationService->deleteToken('17', 'old-token'));
+    }
+
+    private function accountTokenManager(): TokenManager
+    {
+        $manager = $this->createMock(TokenManager::class);
+        $sdk = $this->createMock(Sdk::class);
+        $sdk->method('getTokenManager')->willReturn($manager);
+        $this->mockSdkService->method('getSdk')->willReturn($sdk);
+
+        return $manager;
     }
 }
